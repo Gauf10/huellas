@@ -1,0 +1,16 @@
+{
+  "name": "huellas-importer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Convierte exportaciones de libros al formato de Huellas",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "import": "node src/index.js"
+  },
+  "dependencies": {
+    "node-fetch": "^3.3.2",
+    "sharp": "^0.33.2"
+  }
+}
