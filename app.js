@@ -1,0 +1,543 @@
+// ========================================
+// Huellas — App principal
+// ========================================
+
+import config from './config.js';
+
+// --- Estado ---
+const state = {
+  quotes: [],
+  history: [],
+  historyIndex: -1,
+  contextMode: false,
+  contextBookId: null,
+  timer: null,
+  isTransitioning: false,
+  isLoading: true,
+};
+
+// --- DOM refs ---
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => document.querySelectorAll(sel);
+
+const el = {
+  quote: $('#quote'),
+  attribution: $('#attribution'),
+  background: $('#background'),
+  footer: $('#footer'),
+  settingsBtn: $('#settings-btn'),
+  settingsPanel: $('#settings-panel'),
+  settingsClose: $('#settings-close'),
+  overlay: $('#overlay'),
+  shareBtn: $('#share-btn'),
+  autoAdvance: $('#auto-advance'),
+  animations: $('#animations'),
+  showCover: $('#show-cover'),
+  app: $('#app'),
+};
+
+// --- Inicialización ---
+async function init() {
+  applyConfig(config.settings);
+  config.onChange(applyConfig);
+
+  await loadIndex();
+
+  setupSettingsUI();
+  setupSettingsEvents();
+  setupNavigation();
+  setupShare();
+  setupKeyboard();
+
+  state.isLoading = false;
+
+  if (state.quotes.length > 0) {
+    showRandom(true);
+    startAutoAdvance();
+  }
+}
+
+// --- Carga de datos ---
+async function loadIndex() {
+  try {
+    const res = await fetch('books/index.json');
+    const idx = await res.json();
+
+    const allQuotes = [];
+    for (const entry of idx) {
+      try {
+        const r = await fetch(`books/${entry.file}`);
+        const book = await r.json();
+        for (let i = 0; i < book.quotes.length; i++) {
+          allQuotes.push({
+            ...book,
+            bookId: entry.file.replace('.json', ''),
+            quoteIndex: i,
+            quote: book.quotes[i],
+          });
+        }
+      } catch (err) {
+        console.warn(`Error cargando ${entry.file}:`, err);
+      }
+    }
+
+    state.quotes = allQuotes;
+  } catch (err) {
+    console.error('Error cargando índice:', err);
+  }
+}
+
+// --- Búsqueda de cita ---
+function getCurrentQuote() {
+  if (state.historyIndex >= 0 && state.historyIndex < state.history.length) {
+    return state.history[state.historyIndex];
+  }
+  return null;
+}
+
+// --- Mostrar cita ---
+function showQuote(entry, animate = true) {
+  if (!entry || state.isTransitioning) return;
+
+  const hasAnim = config.get('animations') && animate;
+
+  if (hasAnim) {
+    state.isTransitioning = true;
+    el.quote.classList.add('fade-exit-active');
+    el.attribution.classList.add('fade-exit-active');
+  }
+
+  const doShow = () => {
+    const bookTitle = entry.title || '';
+    const author = entry.author || '';
+    const goodreads = entry.goodreads || '';
+    const cover = entry.cover || '';
+
+    // Quote
+    el.quote.textContent = entry.quote;
+
+    // Attribution
+    const authorSpan = document.createElement('span');
+    authorSpan.className = 'attribution__author';
+    authorSpan.textContent = `— ${author}`;
+
+    const bookLink = document.createElement('a');
+    bookLink.className = 'attribution__book';
+    bookLink.textContent = bookTitle;
+    if (goodreads) {
+      bookLink.href = goodreads;
+      bookLink.target = '_blank';
+      bookLink.rel = 'noopener';
+    }
+    if (entry.bookId) {
+      bookLink.dataset.bookId = entry.bookId;
+      bookLink.addEventListener('click', (e) => {
+        if (state.contextMode && state.contextBookId === entry.bookId) {
+          e.preventDefault();
+          exitContext();
+        } else {
+          e.preventDefault();
+          enterContext(entry.bookId);
+        }
+      });
+    }
+
+    const contextHint = document.createElement('span');
+    contextHint.className = 'attribution__context';
+    if (state.contextMode && state.contextBookId === entry.bookId) {
+      contextHint.textContent = 'Modo contexto — toca para salir';
+    } else {
+      contextHint.textContent = 'Toca para explorar este libro';
+    }
+    contextHint.addEventListener('click', () => {
+      if (state.contextMode && state.contextBookId === entry.bookId) {
+        exitContext();
+      } else {
+        enterContext(entry.bookId);
+      }
+    });
+
+    el.attribution.innerHTML = '';
+    el.attribution.appendChild(authorSpan);
+    el.attribution.appendChild(bookLink);
+    el.attribution.appendChild(contextHint);
+
+    // Background
+    if (cover && config.get('showCover')) {
+      el.background.style.backgroundImage = `url(${cover})`;
+      el.background.classList.add('background--visible');
+    } else {
+      el.background.classList.remove('background--visible');
+    }
+
+    if (hasAnim) {
+      el.quote.classList.remove('fade-exit-active');
+      el.attribution.classList.remove('fade-exit-active');
+      el.quote.classList.add('fade-enter', 'fade-enter-active');
+      el.attribution.classList.add('fade-enter', 'fade-enter-active');
+
+      setTimeout(() => {
+        el.quote.classList.remove('fade-enter', 'fade-enter-active');
+        el.attribution.classList.remove('fade-enter', 'fade-enter-active');
+        state.isTransitioning = false;
+      }, 600);
+    } else {
+      state.isTransitioning = false;
+    }
+  };
+
+  if (hasAnim) {
+    setTimeout(doShow, 400);
+  } else {
+    doShow();
+  }
+}
+
+// --- Navegación ---
+function showRandom(animate = true) {
+  if (state.quotes.length === 0) return;
+
+  if (state.contextMode && state.contextBookId) {
+    const contextQuotes = state.quotes.filter(q => q.bookId === state.contextBookId);
+    if (contextQuotes.length > 0) {
+      const idx = Math.floor(Math.random() * contextQuotes.length);
+      const entry = contextQuotes[idx];
+      state.history.push(entry);
+      state.historyIndex = state.history.length - 1;
+      showQuote(entry, animate);
+      return;
+    }
+  }
+
+  const idx = Math.floor(Math.random() * state.quotes.length);
+  const entry = state.quotes[idx];
+  state.history.push(entry);
+  state.historyIndex = state.history.length - 1;
+  showQuote(entry, animate);
+}
+
+function showNext(animate = true) {
+  if (state.isLoading) return;
+
+  if (state.contextMode && state.contextBookId) {
+    const contextQuotes = state.quotes.filter(q => q.bookId === state.contextBookId);
+    if (contextQuotes.length === 0) return;
+    const current = getCurrentQuote();
+    let nextIdx = 0;
+    if (current) {
+      const ci = contextQuotes.indexOf(current);
+      if (ci >= 0 && ci < contextQuotes.length - 1) {
+        nextIdx = ci + 1;
+      }
+    }
+    const entry = contextQuotes[nextIdx];
+    state.history.push(entry);
+    state.historyIndex = state.history.length - 1;
+    showQuote(entry, animate);
+    return;
+  }
+
+  if (state.historyIndex < state.history.length - 1) {
+    state.historyIndex++;
+    showQuote(state.history[state.historyIndex], animate);
+  } else {
+    showRandom(animate);
+  }
+}
+
+function showPrev(animate = true) {
+  if (state.isLoading || state.historyIndex <= 0) return;
+
+  if (state.contextMode && state.contextBookId) {
+    const contextQuotes = state.quotes.filter(q => q.bookId === state.contextBookId);
+    if (contextQuotes.length === 0) return;
+    const current = getCurrentQuote();
+    let prevIdx = contextQuotes.length - 1;
+    if (current) {
+      const ci = contextQuotes.indexOf(current);
+      if (ci > 0) {
+        prevIdx = ci - 1;
+      }
+    }
+    const entry = contextQuotes[prevIdx];
+    state.history.push(entry);
+    state.historyIndex = state.history.length - 1;
+    showQuote(entry, animate);
+    return;
+  }
+
+  state.historyIndex--;
+  showQuote(state.history[state.historyIndex], animate);
+}
+
+// --- Modo contexto ---
+function enterContext(bookId) {
+  state.contextMode = true;
+  state.contextBookId = bookId;
+  const book = state.quotes.find(q => q.bookId === bookId);
+  if (book) {
+    const contextQuotes = state.quotes.filter(q => q.bookId === bookId);
+    const entry = contextQuotes[0];
+    state.history.push(entry);
+    state.historyIndex = state.history.length - 1;
+    showQuote(entry, true);
+    showToast(`Explorando: ${book.title}`);
+  }
+}
+
+function exitContext() {
+  state.contextMode = false;
+  state.contextBookId = null;
+  showToast('Modo aleatorio');
+  showRandom(true);
+}
+
+// --- Auto-avance ---
+function startAutoAdvance() {
+  stopAutoAdvance();
+  const interval = config.get('autoAdvance');
+  if (interval > 0) {
+    state.timer = setInterval(() => showNext(true), interval * 1000);
+  }
+}
+
+function stopAutoAdvance() {
+  if (state.timer) {
+    clearInterval(state.timer);
+    state.timer = null;
+  }
+}
+
+function restartAutoAdvance() {
+  stopAutoAdvance();
+  startAutoAdvance();
+}
+
+// --- Compartir ---
+async function handleShare() {
+  const entry = getCurrentQuote();
+  if (!entry) return;
+
+  const shareText = `"${entry.quote}" — ${entry.author}, ${entry.title}`;
+
+  // Intentar captura de pantalla
+  try {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = window.innerWidth * 2;
+    canvas.height = window.innerHeight * 2;
+
+    // Fondo
+    if (entry.cover && config.get('showCover')) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.src = entry.cover;
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = reject;
+        // timeout por si la imagen falla
+        setTimeout(reject, 3000);
+      });
+      ctx.filter = 'blur(80px) brightness(0.35)';
+      ctx.drawImage(img, -canvas.width * 0.1, -canvas.height * 0.1, canvas.width * 1.2, canvas.height * 1.2);
+      ctx.filter = 'none';
+    } else {
+      ctx.fillStyle = '#0a0a0a';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    // Texto
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const fontSize = Math.min(canvas.width * 0.07, 64);
+    ctx.font = `italic ${fontSize}px "EB Garamond", Georgia, serif`;
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+
+    const maxWidth = canvas.width * 0.8;
+    const lines = wrapText(ctx, entry.quote, maxWidth);
+    const lineHeight = fontSize * 1.6;
+    const totalHeight = lines.length * lineHeight;
+    const startY = (canvas.height - totalHeight) / 2 + lineHeight / 2;
+
+    for (let i = 0; i < lines.length; i++) {
+      ctx.fillText(lines[i], canvas.width / 2, startY + i * lineHeight);
+    }
+
+    // Atribución
+    const attrSize = fontSize * 0.45;
+    ctx.font = `${attrSize}px "Inter", sans-serif`;
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    const attrY = startY + lines.length * lineHeight + fontSize * 0.8;
+    ctx.fillText(`— ${entry.author}`, canvas.width / 2, attrY);
+
+    // Título del libro
+    ctx.font = `italic ${attrSize * 0.9}px "EB Garamond", Georgia, serif`;
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillText(entry.title, canvas.width / 2, attrY + attrSize * 1.4);
+
+    canvas.toBlob(async (blob) => {
+      if (blob && navigator.share && navigator.canShare) {
+        const file = new File([blob], 'huellas.png', { type: 'image/png' });
+        const shareData = { title: 'Huellas', text: shareText, files: [file] };
+        if (navigator.canShare(shareData)) {
+          try {
+            await navigator.share(shareData);
+            return;
+          } catch (err) {
+            if (err.name === 'AbortError') return;
+          }
+        }
+      }
+      // Fallback
+      fallbackShare(shareText);
+    }, 'image/png');
+  } catch {
+    fallbackShare(shareText);
+  }
+}
+
+function fallbackShare(text) {
+  if (navigator.share) {
+    navigator.share({ title: 'Huellas', text }).catch(() => {});
+  } else {
+    navigator.clipboard.writeText(text).then(() => {
+      showToast('Copiado al portapapeles');
+    }).catch(() => {
+      showToast('No se pudo compartir');
+    });
+  }
+}
+
+function wrapText(ctx, text, maxWidth) {
+  const words = text.split(' ');
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    const test = line ? line + ' ' + word : word;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+// --- Toast ---
+let toastEl = null;
+let toastTimer = null;
+
+function showToast(msg) {
+  if (!toastEl) {
+    toastEl = document.createElement('div');
+    toastEl.className = 'toast';
+    document.body.appendChild(toastEl);
+  }
+
+  clearTimeout(toastTimer);
+  toastEl.textContent = msg;
+  toastEl.classList.add('toast--visible');
+  toastTimer = setTimeout(() => {
+    toastEl.classList.remove('toast--visible');
+  }, 2000);
+}
+
+// --- Config ---
+function applyConfig(settings) {
+  if (settings.animations) {
+    document.body.classList.remove('no-animations');
+  } else {
+    document.body.classList.add('no-animations');
+  }
+
+  if (settings.showCover) {
+    document.body.classList.remove('no-cover');
+    const entry = getCurrentQuote();
+    if (entry && entry.cover) {
+      el.background.classList.add('background--visible');
+    }
+  } else {
+    document.body.classList.add('no-cover');
+    el.background.classList.remove('background--visible');
+  }
+
+  restartAutoAdvance();
+}
+
+function setupSettingsUI() {
+  el.autoAdvance.value = String(config.get('autoAdvance'));
+  el.animations.checked = config.get('animations');
+  el.showCover.checked = config.get('showCover');
+}
+
+function setupSettingsEvents() {
+  el.settingsBtn.addEventListener('click', openSettings);
+  el.settingsClose.addEventListener('click', closeSettings);
+  el.overlay.addEventListener('click', closeSettings);
+
+  el.autoAdvance.addEventListener('change', () => {
+    config.set('autoAdvance', parseInt(el.autoAdvance.value, 10));
+  });
+
+  el.animations.addEventListener('change', () => {
+    config.set('animations', el.animations.checked);
+  });
+
+  el.showCover.addEventListener('change', () => {
+    config.set('showCover', el.showCover.checked);
+  });
+}
+
+function openSettings() {
+  el.settingsPanel.classList.add('settings-panel--open');
+  el.overlay.classList.add('overlay--visible');
+}
+
+function closeSettings() {
+  el.settingsPanel.classList.remove('settings-panel--open');
+  el.overlay.classList.remove('overlay--visible');
+}
+
+// --- Navegación táctil ---
+function setupNavigation() {
+  const leftZone = document.createElement('div');
+  leftZone.className = 'tap-zone tap-zone--left';
+  leftZone.addEventListener('click', () => showPrev(true));
+
+  const rightZone = document.createElement('div');
+  rightZone.className = 'tap-zone tap-zone--right';
+  rightZone.addEventListener('click', () => showNext(true));
+
+  document.body.appendChild(leftZone);
+  document.body.appendChild(rightZone);
+}
+
+// --- Teclado ---
+function setupKeyboard() {
+  document.addEventListener('keydown', (e) => {
+    if (el.settingsPanel.classList.contains('settings-panel--open')) {
+      if (e.key === 'Escape') closeSettings();
+      return;
+    }
+
+    switch (e.key) {
+      case 'ArrowRight':
+      case ' ': showNext(true); e.preventDefault(); break;
+      case 'ArrowLeft': showPrev(true); e.preventDefault(); break;
+      case 's':
+      case 'S': handleShare(); break;
+      case 'Escape': if (state.contextMode) exitContext(); break;
+    }
+  });
+}
+
+// --- Compartir ---
+function setupShare() {
+  el.shareBtn.addEventListener('click', handleShare);
+}
+
+// --- Iniciar ---
+document.addEventListener('DOMContentLoaded', init);
