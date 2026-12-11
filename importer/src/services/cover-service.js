@@ -7,9 +7,21 @@ export class CoverService {
     this.coversDir = coversDir;
   }
 
-  async download(isbn) {
-    const filename = `${isbn}.webp`;
+  /** Baja una portada desde una URL (p. ej. Goodreads) y la guarda como WebP. */
+  async downloadUrl(url, key) {
+    const filename = `${key}.webp`;
     const outputPath = path.join(this.coversDir, filename);
+    for (const f of [filename, `${key}.jpg`]) { try { await fs.access(path.join(this.coversDir, f)); return { filename: f, cached: true }; } catch { /* */ } }
+    await fs.mkdir(this.coversDir, { recursive: true });
+    const res = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) throw new Error(`HTTP ${res.status}`);
+    return { filename: await this._saveAsWebp(Buffer.from(await res.arrayBuffer()), outputPath), cached: false };
+  }
+
+  async download(isbn) {
+    let filename = `${isbn}.webp`;
+    const outputPath = path.join(this.coversDir, filename);
+    await fs.mkdir(this.coversDir, { recursive: true });
 
     // Verificar si ya existe
     try {
@@ -31,7 +43,7 @@ export class CoverService {
         const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
         if (res.ok && res.headers.get('content-type')?.startsWith('image/')) {
           const buffer = Buffer.from(await res.arrayBuffer());
-          await this._saveAsWebp(buffer, outputPath);
+          filename = await this._saveAsWebp(buffer, outputPath);
           downloaded = true;
           break;
         }
@@ -54,9 +66,11 @@ export class CoverService {
         .resize(600, 900, { fit: 'cover', position: 'centre' })
         .webp({ quality: 85 })
         .toFile(outputPath);
+      return path.basename(outputPath);
     } catch {
       // sharp no disponible, guardar como JPG
       await fs.writeFile(outputPath.replace('.webp', '.jpg'), buffer);
+      return path.basename(outputPath.replace('.webp', '.jpg'));
     }
   }
 }

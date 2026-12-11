@@ -22,8 +22,16 @@ export class ImporterPipeline {
     const outputPath = path.join(this.booksDir, filename);
     const isDuplicate = await this._isDuplicate(outputPath, book);
 
-    // 4. Descargar y convertir portada
-    if (book.isbn) {
+    // 4. Descargar y convertir portada (primero la URL que trae ECOS, después por ISBN)
+    if (book.coverUrl) {
+      try {
+        const r = await this.coverService.downloadUrl(book.coverUrl, book.isbn || bookId);
+        book.cover = `covers/${r.filename}`;
+      } catch (err) {
+        console.warn(`  ⚠ Portada de ECOS no disponible para ${book.title}: ${err.message}`);
+      }
+    }
+    if (!book.cover && book.isbn) {
       try {
         const coverResult = await this.coverService.download(book.isbn);
         book.cover = `covers/${coverResult.filename}`;
@@ -59,21 +67,22 @@ export class ImporterPipeline {
       goodreads: book.goodreads || '',
       isbn: book.isbn || '',
       cover: book.cover || '',
-      quotes: book.quotes.map(q => q.trim()).filter(Boolean),
+      quotes: [...new Set(book.quotes.map(q => q.trim()).filter(Boolean))],
+      ...(book.source ? { source: book.source } : {}),
     };
   }
 
   async _isDuplicate(outputPath, book) {
     try {
-      const existing = JSON.parse(await fs.readFile(outputPath, 'utf-8'));
-      return existing.isbn === book.isbn;
+      await fs.access(outputPath);
+      return true; // mismo archivo (mismo título): se actualiza, no se duplica en el índice
     } catch {
       return false;
     }
   }
 
   _toId(title) {
-    return title
+    return title.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
       .replace(/[^\w\s-]/g, '')
       .replace(/[\s_]+/g, '-')

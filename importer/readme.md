@@ -58,3 +58,16 @@ src/
 4. Se genera el JSON del libro en `books/{slug}.json`
 5. Se actualiza `books/index.json`
 6. Todo queda listo para commitear y publicar
+
+## Desde ECOS (recomendado)
+
+1. En ECOS → Biblioteca, marcá con ★ las citas de cada libro.
+2. Tocá **↓ Exportar para Huellas**: baja `huellas-AAAA-MM-DD.json`.
+3. Desde esta carpeta (`importer`):
+
+```
+npm install
+node src/index.js ../ "ruta/a/huellas-AAAA-MM-DD.json"
+```
+
+El export es la selección completa: actualiza los libros, baja las portadas (WebP) y quita los libros de ECOS que ya no tengan citas marcadas.
