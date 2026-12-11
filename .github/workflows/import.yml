@@ -1,0 +1,39 @@
+name: Importar libro
+
+on:
+  push:
+    paths:
+      - 'inbox/*.md'
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar dependencias
+        run: npm ci
+        working-directory: importer
+
+      - name: Importar archivos
+        run: |
+          for file in inbox/*.md; do
+            echo "Procesando: $file"
+            node src/index.js ../ "$file"
+          done
+        working-directory: importer
+
+      - name: Eliminar archivos procesados
+        run: rm -f inbox/*.md
+
+      - name: Hacer commit
+        run: |
+          git config user.name "huellas-bot"
+          git config user.email "bot@huellas.app"
+          git add .
+          git diff --cached --quiet || git commit -m "import: libro agregado automáticamente"
+          git push
