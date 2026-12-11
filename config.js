@@ -6,6 +6,7 @@ const DEFAULTS = {
   autoAdvance: 0,
   animations: true,
   showCover: true,
+  theme: 'light',
 };
 
 const STORAGE_KEY = 'huellas:config';

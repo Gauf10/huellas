@@ -33,6 +33,7 @@ const el = {
   autoAdvance: $('#auto-advance'),
   animations: $('#animations'),
   showCover: $('#show-cover'),
+  theme: $('#theme'),
   app: $('#app'),
 };
 
@@ -115,11 +116,13 @@ function showQuote(entry, animate = true) {
 
     // Quote
     el.quote.textContent = entry.quote;
+    el.quote.classList.toggle('is-long', entry.quote.length > 160 && entry.quote.length <= 300);
+    el.quote.classList.toggle('is-xlong', entry.quote.length > 300);
 
     // Attribution
     const authorSpan = document.createElement('span');
     authorSpan.className = 'attribution__author';
-    authorSpan.textContent = `— ${author}`;
+    authorSpan.textContent = author;
 
     const bookLink = document.createElement('a');
     bookLink.className = 'attribution__book';
@@ -158,6 +161,13 @@ function showQuote(entry, animate = true) {
     });
 
     el.attribution.innerHTML = '';
+    if (cover) {
+      const img = document.createElement('img');
+      img.className = 'attribution__cover';
+      img.src = cover; img.alt = '';
+      img.onerror = () => img.remove();
+      el.attribution.appendChild(img);
+    }
     el.attribution.appendChild(authorSpan);
     el.attribution.appendChild(bookLink);
     el.attribution.appendChild(contextHint);
@@ -327,54 +337,38 @@ async function handleShare() {
     canvas.width = window.innerWidth * 2;
     canvas.height = window.innerHeight * 2;
 
-    // Fondo
-    if (entry.cover && config.get('showCover')) {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.src = entry.cover;
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = reject;
-        // timeout por si la imagen falla
-        setTimeout(reject, 3000);
-      });
-      ctx.filter = 'blur(80px) brightness(0.35)';
-      ctx.drawImage(img, -canvas.width * 0.1, -canvas.height * 0.1, canvas.width * 1.2, canvas.height * 1.2);
-      ctx.filter = 'none';
-    } else {
-      ctx.fillStyle = '#0a0a0a';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // Imagen vertical estilo Manifiesto (claro u oscuro)
+    canvas.width = 1080; canvas.height = 1920;
+    const W = canvas.width, H = canvas.height, P = 110;
+    const dark = config.get('theme') === 'dark';
+    const C = { bg: dark ? '#1A1A1A' : '#F5F2EC', fg: dark ? '#F5F2EC' : '#1A1A1A', sub: dark ? '#b9b3a8' : '#5f5a52', t: '#27D3CC' };
+    await document.fonts?.ready;
+    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+    let coverImg = null;
+    if (entry.cover) {
+      try {
+        coverImg = new Image(); coverImg.crossOrigin = 'anonymous'; coverImg.src = entry.cover;
+        await new Promise((res, rej) => { coverImg.onload = res; coverImg.onerror = rej; setTimeout(rej, 3000); });
+      } catch { coverImg = null; }
     }
-
-    // Texto
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    const fontSize = Math.min(canvas.width * 0.07, 64);
-    ctx.font = `italic ${fontSize}px "EB Garamond", Georgia, serif`;
-    ctx.fillStyle = 'rgba(255,255,255,0.95)';
-
-    const maxWidth = canvas.width * 0.8;
-    const lines = wrapText(ctx, entry.quote, maxWidth);
-    const lineHeight = fontSize * 1.6;
-    const totalHeight = lines.length * lineHeight;
-    const startY = (canvas.height - totalHeight) / 2 + lineHeight / 2;
-
-    for (let i = 0; i < lines.length; i++) {
-      ctx.fillText(lines[i], canvas.width / 2, startY + i * lineHeight);
+    if (dark && coverImg && config.get('showCover')) {
+      ctx.save(); ctx.globalAlpha = 0.3; ctx.filter = 'blur(60px)';
+      ctx.drawImage(coverImg, -W * 0.15, -H * 0.1, W * 1.3, H * 1.2); ctx.restore();
     }
-
-    // Atribución
-    const attrSize = fontSize * 0.45;
-    ctx.font = `${attrSize}px "Inter", sans-serif`;
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    const attrY = startY + lines.length * lineHeight + fontSize * 0.8;
-    ctx.fillText(`— ${entry.author}`, canvas.width / 2, attrY);
-
-    // Título del libro
-    ctx.font = `italic ${attrSize * 0.9}px "EB Garamond", Georgia, serif`;
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.fillText(entry.title, canvas.width / 2, attrY + attrSize * 1.4);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = C.t; ctx.font = '400 260px "Archivo Black"'; ctx.fillText('“', P - 14, 470);
+    const len = entry.quote.length;
+    const fs = len > 300 ? 50 : len > 160 ? 62 : 80;
+    ctx.fillStyle = C.fg; ctx.font = `400 ${fs}px "Archivo Black"`;
+    const lines = wrapText(ctx, entry.quote, W - P * 2);
+    const lh = fs * 1.14;
+    lines.forEach((ln, i) => ctx.fillText(ln, P, 560 + i * lh));
+    const by = H - 330;
+    if (coverImg) { ctx.drawImage(coverImg, P, by, 120, 180); }
+    const tx = coverImg ? P + 150 : P;
+    ctx.fillStyle = C.fg; ctx.font = '600 40px "Archivo"'; ctx.fillText(entry.title, tx, by + 70);
+    ctx.fillStyle = C.sub; ctx.font = '400 34px "Archivo"'; ctx.fillText(entry.author || '', tx, by + 120);
+    ctx.fillStyle = C.t; ctx.font = '400 30px "Archivo Black"'; ctx.fillText('gaufgang.com/huellas', P, H - 80);
 
     canvas.toBlob(async (blob) => {
       if (blob && navigator.share && navigator.canShare) {
@@ -447,6 +441,10 @@ function showToast(msg) {
 
 // --- Config ---
 function applyConfig(settings) {
+  const dark = settings.theme === 'dark';
+  document.body.classList.toggle('theme-dark', dark);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1A1A1A' : '#F5F2EC');
+
   if (settings.animations) {
     document.body.classList.remove('no-animations');
   } else {
@@ -468,12 +466,14 @@ function applyConfig(settings) {
 }
 
 function setupSettingsUI() {
+  if (el.theme) el.theme.value = config.get('theme') || 'light';
   el.autoAdvance.value = String(config.get('autoAdvance'));
   el.animations.checked = config.get('animations');
   el.showCover.checked = config.get('showCover');
 }
 
 function setupSettingsEvents() {
+  el.theme?.addEventListener('change', () => config.set('theme', el.theme.value));
   el.settingsBtn.addEventListener('click', openSettings);
   el.settingsClose.addEventListener('click', closeSettings);
   el.overlay.addEventListener('click', closeSettings);

@@ -497,3 +497,86 @@ body {
     padding: 1.5rem 1rem;
   }
 }
+
+/* ========================================
+   Estética GAUF · Manifiesto (claro) + oscuro
+   ======================================== */
+:root {
+  --gauf-t: #27D3CC; --gauf-d: #1A1A1A; --gauf-c: #F5F2EC;
+  --font-display: 'Archivo Black', 'Archivo', sans-serif;
+  --font-sans: 'Archivo', -apple-system, 'Segoe UI', sans-serif;
+  --bg: var(--gauf-c);
+  --text-primary: var(--gauf-d);
+  --text-secondary: #5f5a52;
+  --text-muted: #8f897f;
+  --bg-panel: rgba(245, 242, 236, 0.97);
+  --line: rgba(26, 26, 26, 0.12);
+}
+body.theme-dark {
+  --bg: var(--gauf-d);
+  --text-primary: var(--gauf-c);
+  --text-secondary: #b9b3a8;
+  --text-muted: #7c776e;
+  --bg-panel: rgba(26, 26, 26, 0.95);
+  --line: rgba(245, 242, 236, 0.14);
+}
+body { background: var(--bg); color: var(--text-primary); font-family: var(--font-sans); transition: background 500ms ease, color 500ms ease; }
+
+/* Fondo: solo en oscuro, portada difuminada al ~30% */
+.background { filter: blur(34px); transform: scale(1.2); }
+.background--visible { opacity: 0; }
+body.theme-dark .background--visible { opacity: 0.3; }
+
+/* Cita tipo afiche */
+#main { align-items: flex-start; padding: 5.5rem 1.6rem 1rem; }
+.content { text-align: left; }
+.quote {
+  font-family: var(--font-display); font-style: normal; font-weight: 400;
+  font-size: clamp(1.55rem, 6.4vw, 2.6rem); line-height: 1.1; letter-spacing: -0.02em;
+  color: var(--text-primary); quotes: none; margin: 0;
+}
+.quote::before {
+  content: '“'; display: block; font-family: var(--font-display); color: var(--gauf-t);
+  font-size: 5.5rem; line-height: 0.75; height: 3.2rem; margin: 0 0 0.6rem -0.2rem; position: static; opacity: 1;
+}
+.quote::after { content: none; }
+.quote.is-long { font-size: clamp(1.25rem, 5vw, 2rem); line-height: 1.16; }
+.quote.is-xlong { font-size: clamp(1.05rem, 4.2vw, 1.6rem); line-height: 1.22; }
+
+/* Ficha del libro: portada chica + título + autor */
+.attribution {
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: 0.85rem;
+  align-items: center; margin-top: 2.2rem; text-align: left; font-family: var(--font-sans);
+}
+.attribution__cover {
+  grid-row: 1 / 4; width: 46px; height: 69px; object-fit: cover; border-radius: 3px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.22); background: var(--line);
+}
+.attribution__book {
+  grid-column: 2; order: -1; font-family: var(--font-sans); font-style: normal; font-weight: 600;
+  font-size: 0.95rem; color: var(--text-primary); text-decoration: none; border: 0; letter-spacing: 0; opacity: 1;
+}
+.attribution__author { grid-column: 2; font-size: 0.8rem; color: var(--text-secondary); letter-spacing: 0; text-transform: none; }
+.attribution__context { grid-column: 2; font-size: 0.7rem; color: var(--gauf-t); opacity: .8; margin-top: 0.2rem; letter-spacing: .02em; }
+
+/* Pie */
+.footer { font-family: var(--font-sans); text-align: left; padding: 1rem 1.6rem 1.4rem; display: flex; align-items: flex-end; justify-content: space-between; }
+.footer__title { font-family: var(--font-display); font-size: 0.85rem; letter-spacing: 0.04em; text-transform: none; color: var(--text-primary); }
+.footer__subtitle { font-size: 0.7rem; color: var(--text-muted); opacity: 1; margin: 0; }
+.footer__link, .footer__btn { font-family: var(--font-sans); font-size: 0.72rem; color: var(--text-secondary); letter-spacing: .02em; }
+.footer__btn { border: 1px solid var(--line); border-radius: 20px; padding: .35rem .8rem; }
+.footer__btn:hover, .footer__link:hover { color: var(--gauf-t); }
+
+/* Configuración */
+.settings-btn { color: var(--text-primary); opacity: .45; }
+.settings-panel__title { font-family: var(--font-display); color: var(--text-primary); }
+.settings-label { color: var(--text-secondary); }
+.settings-label input[type="checkbox"] { accent-color: var(--gauf-t); }
+.settings-select, .settings-close-btn { background: transparent; border-color: var(--line); color: var(--text-primary); font-family: var(--font-sans); }
+.settings-close-btn:hover { background: var(--gauf-t); color: var(--gauf-d); border-color: var(--gauf-t); }
+.toast { background: var(--gauf-d); color: var(--gauf-c); font-family: var(--font-sans); }
+
+@media (min-width: 768px) {
+  #main { padding: 7rem 3rem 2rem; max-width: 760px; }
+  .quote::before { font-size: 7rem; height: 4rem; }
+}
