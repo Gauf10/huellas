@@ -34,6 +34,7 @@ const el = {
   animations: $('#animations'),
   showCover: $('#show-cover'),
   theme: $('#theme'),
+  themeBtn: $('#theme-btn'),
   app: $('#app'),
 };
 
@@ -443,6 +444,11 @@ function showToast(msg) {
 function applyConfig(settings) {
   const dark = settings.theme === 'dark';
   document.body.classList.toggle('theme-dark', dark);
+  if (el.themeBtn) {
+    el.themeBtn.setAttribute('aria-pressed', String(dark));
+    el.themeBtn.setAttribute('aria-label', dark ? 'Cambiar a fondo claro' : 'Cambiar a fondo oscuro');
+  }
+  if (el.theme) el.theme.value = dark ? 'dark' : 'light';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1A1A1A' : '#F5F2EC');
 
   if (settings.animations) {
@@ -474,6 +480,7 @@ function setupSettingsUI() {
 
 function setupSettingsEvents() {
   el.theme?.addEventListener('change', () => config.set('theme', el.theme.value));
+  el.themeBtn?.addEventListener('click', (e) => { e.stopPropagation(); config.set('theme', config.get('theme') === 'dark' ? 'light' : 'dark'); });
   el.settingsBtn.addEventListener('click', openSettings);
   el.settingsClose.addEventListener('click', closeSettings);
   el.overlay.addEventListener('click', closeSettings);

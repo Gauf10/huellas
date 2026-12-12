@@ -580,3 +580,19 @@ body.theme-dark .background--visible { opacity: 0.3; }
   #main { padding: 7rem 3rem 2rem; max-width: 760px; }
   .quote::before { font-size: 7rem; height: 4rem; }
 }
+
+/* Botón claro / oscuro (siempre visible, accesible) */
+.theme-btn {
+  position: fixed; top: 0.75rem; right: 3.4rem; z-index: var(--z-settings-btn);
+  width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
+  background: none; border: 1px solid var(--line); border-radius: 50%; color: var(--text-primary);
+  cursor: pointer; opacity: .7; transition: opacity 300ms ease, border-color 300ms ease;
+}
+.theme-btn:hover { opacity: 1; border-color: var(--gauf-t); }
+.theme-btn:focus-visible, .settings-btn:focus-visible { outline: 2px solid var(--gauf-t); outline-offset: 2px; opacity: 1; }
+.theme-btn__sun { display: none; }
+body.theme-dark .theme-btn__sun { display: block; }
+body.theme-dark .theme-btn__moon { display: none; }
+.settings-btn { width: 44px; height: 44px; }
+.footer__title { margin-right: .5rem; }
+.footer__subtitle { margin-right: auto; }
