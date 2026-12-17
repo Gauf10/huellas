@@ -1,1 +1,42 @@
-[]
+[
+  {
+    "file": "asi-hablo-zaratustra.json",
+    "title": "Así habló Zaratustra",
+    "author": "Friedrich Nietzsche"
+  },
+  {
+    "file": "cositas.json",
+    "title": "Cositas",
+    "author": "Benoît Coquil"
+  },
+  {
+    "file": "historia-del-tiempo-spanish-edition.json",
+    "title": "Historia del tiempo (Spanish Edition)",
+    "author": "Stephen W. Hawking"
+  },
+  {
+    "file": "la-ciudad-y-sus-muros-inciertos.json",
+    "title": "La ciudad y sus muros inciertos",
+    "author": "Haruki Murakami"
+  },
+  {
+    "file": "la-isla.json",
+    "title": "La isla",
+    "author": "Aldous Huxley"
+  },
+  {
+    "file": "lao-tzu-tao-te-ching-a-book-about-the-way-and-the-power-of-t.json",
+    "title": "Lao Tzu: Tao Te Ching: A Book about the Way and the Power of the Way",
+    "author": "Ursula K. Le Guin"
+  },
+  {
+    "file": "los-dias-del-venado.json",
+    "title": "Los días del venado",
+    "author": "Liliana Bodoc"
+  },
+  {
+    "file": "su-olor-despues-de-la-lluvia.json",
+    "title": "Su olor despues de la lluvia",
+    "author": "Cédric Sapin-Defour"
+  }
+]
