@@ -1,9 +1,16 @@
-name: Importar libro
+name: Importar a Huellas
 
+# Subí a la carpeta inbox/ un export de ECOS (huellas-AAAA-MM-DD.json) o un libro en .md.
+# Este flujo lo procesa, publica los libros y borra el archivo del inbox.
 on:
   push:
     paths:
       - 'inbox/*.md'
+      - 'inbox/*.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   import:
@@ -21,19 +28,20 @@ jobs:
 
       - name: Importar archivos
         run: |
-          for file in inbox/*.md; do
+          shopt -s nullglob
+          for file in ../inbox/*.md ../inbox/*.json; do
             echo "Procesando: $file"
             node src/index.js ../ "$file"
           done
         working-directory: importer
 
       - name: Eliminar archivos procesados
-        run: rm -f inbox/*.md
+        run: rm -f inbox/*.md inbox/*.json
 
       - name: Hacer commit
         run: |
-          git config user.name "huellas-bot"
-          git config user.email "bot@huellas.app"
-          git add .
-          git diff --cached --quiet || git commit -m "import: libro agregado automáticamente"
+          git config user.name "Gauf10"
+          git config user.email "Gauf10@users.noreply.github.com"
+          git add -A .
+          git diff --cached --quiet || git commit -m "import: Huellas actualizado desde inbox"
           git push
