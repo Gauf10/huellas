@@ -174,12 +174,7 @@ function showQuote(entry, animate = true) {
     el.attribution.appendChild(contextHint);
 
     // Background
-    if (cover && config.get('showCover')) {
-      el.background.style.backgroundImage = `url(${cover})`;
-      el.background.classList.add('background--visible');
-    } else {
-      el.background.classList.remove('background--visible');
-    }
+    setBackground(cover && config.get('showCover') ? cover : '');
 
     if (hasAnim) {
       el.quote.classList.remove('fade-exit-active');
@@ -460,12 +455,10 @@ function applyConfig(settings) {
   if (settings.showCover) {
     document.body.classList.remove('no-cover');
     const entry = getCurrentQuote();
-    if (entry && entry.cover) {
-      el.background.classList.add('background--visible');
-    }
+    setBackground(entry && entry.cover ? entry.cover : '');
   } else {
     document.body.classList.add('no-cover');
-    el.background.classList.remove('background--visible');
+    setBackground('');
   }
 
   restartAutoAdvance();
@@ -548,3 +541,24 @@ function setupShare() {
 
 // --- Iniciar ---
 document.addEventListener('DOMContentLoaded', init);
+
+
+// Fondo con fundido cruzado: dos capas; la nueva aparece mientras la anterior se va.
+// Se espera a que la imagen cargue para que nunca haya un corte en negro.
+let _bgCurrent = '';
+function setBackground(url) {
+  if (url === _bgCurrent) return;
+  _bgCurrent = url;
+  const layers = [document.getElementById('background'), document.getElementById('background2')];
+  const shown = layers.find(l => l.classList.contains('background--visible'));
+  const next = layers.find(l => l !== shown) || layers[0];
+  if (!url) { layers.forEach(l => l.classList.remove('background--visible')); return; }
+  const img = new Image();
+  img.onload = img.onerror = () => {
+    if (_bgCurrent !== url) return;
+    next.style.backgroundImage = `url(${url})`;
+    next.classList.add('background--visible');
+    if (shown) shown.classList.remove('background--visible');
+  };
+  img.src = url;
+}
