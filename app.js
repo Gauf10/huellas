@@ -3,6 +3,7 @@
 // ========================================
 
 import config from './config.js';
+import { codigo, nombreImagen, rutaCita, slugAutor } from './links.mjs';
 
 // --- Estado ---
 const state = {
@@ -30,6 +31,8 @@ const el = {
   settingsClose: $('#settings-close'),
   overlay: $('#overlay'),
   shareBtn: $('#share-btn'),
+  linkBtn: $('#link-btn'),
+  jpgBtn: $('#jpg-btn'),
   autoAdvance: $('#auto-advance'),
   animations: $('#animations'),
   showCover: $('#show-cover'),
@@ -54,7 +57,14 @@ async function init() {
   state.isLoading = false;
 
   if (state.quotes.length > 0) {
-    showRandom(true);
+    const entry = citaDelLink();
+    if (entry) {
+      state.history.push(entry);
+      state.historyIndex = 0;
+      showQuote(entry, true);
+    } else {
+      showRandom(true);
+    }
     startAutoAdvance();
   }
 }
@@ -100,6 +110,9 @@ function getCurrentQuote() {
 // --- Mostrar cita ---
 function showQuote(entry, animate = true) {
   if (!entry || state.isTransitioning) return;
+
+  // La barra de direcciones siempre tiene el link de la cita que se ve
+  try { history.replaceState(null, '', linkDe(entry)); } catch { /* límite del navegador */ }
 
   const hasAnim = config.get('animations') && animate;
 
@@ -319,84 +332,123 @@ function restartAutoAdvance() {
   startAutoAdvance();
 }
 
+// --- Link de cada cita ---
+const BASE = new URL('.', document.baseURI);
+const linkDe = (entry) => new URL(rutaCita(entry.author, entry.quote), BASE).href;
+
+/** La cita del link con el que se entró. Si ya no está, otra del mismo autor. */
+function citaDelLink() {
+  const [autor, cod] = location.pathname.slice(BASE.pathname.length).replace(/\.html$/, '').split('/');
+  if (!autor || autor === 'index') return null;
+  const suyas = state.quotes.filter((q) => slugAutor(q.author) === autor);
+  const exacta = suyas.find((q) => codigo(q.quote) === cod);
+  if (exacta) return exacta;
+  if (cod) showToast(suyas.length ? 'Esa cita ya no está. Va otra del mismo autor' : 'Esa cita ya no está');
+  return suyas[Math.floor(Math.random() * suyas.length)] || null;
+}
+
+async function copiar(texto, aviso) {
+  try { await navigator.clipboard.writeText(texto); showToast(aviso); } catch { showToast('No se pudo copiar'); }
+}
+
+// --- Imagen de la cita ---
+async function dibujarCita(entry) {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+
+  // Imagen vertical estilo Manifiesto (claro u oscuro)
+  canvas.width = 1080; canvas.height = 1920;
+  const W = canvas.width, H = canvas.height, P = 110;
+  const dark = config.get('theme') === 'dark';
+  const C = { bg: dark ? '#1A1A1A' : '#F5F2EC', fg: dark ? '#F5F2EC' : '#1A1A1A', sub: dark ? '#b9b3a8' : '#5f5a52', t: '#27D3CC' };
+  await document.fonts?.ready;
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+  let coverImg = null;
+  if (entry.cover) {
+    try {
+      coverImg = new Image(); coverImg.crossOrigin = 'anonymous'; coverImg.src = entry.cover;
+      await new Promise((res, rej) => { coverImg.onload = res; coverImg.onerror = rej; setTimeout(rej, 3000); });
+    } catch { coverImg = null; }
+  }
+  if (dark && coverImg && config.get('showCover')) {
+    ctx.save(); ctx.globalAlpha = 0.3; ctx.filter = 'blur(60px)';
+    ctx.drawImage(coverImg, -W * 0.15, -H * 0.1, W * 1.3, H * 1.2); ctx.restore();
+  }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = C.t; ctx.font = '400 260px "Archivo Black"'; ctx.fillText('“', P - 14, 470);
+  const len = entry.quote.length;
+  let fs = len > 300 ? 50 : len > 160 ? 62 : 80;
+  let lines, lh;
+  ctx.fillStyle = C.fg;
+  for (;; fs -= 4) { // si la cita es muy larga, se achica hasta que entre arriba de la ficha
+    ctx.font = `400 ${fs}px "Archivo Black"`;
+    lines = wrapText(ctx, entry.quote, W - P * 2);
+    lh = fs * 1.14;
+    if (560 + lines.length * lh < H - 380 || fs <= 26) break;
+  }
+  lines.forEach((ln, i) => ctx.fillText(ln, P, 560 + i * lh));
+  const by = H - 330;
+  if (coverImg) { ctx.drawImage(coverImg, P, by, 120, 180); }
+  const tx = coverImg ? P + 150 : P;
+  ctx.fillStyle = C.fg; ctx.font = '600 40px "Archivo"'; ctx.fillText(ajustar(ctx, entry.title, W - P - tx), tx, by + 70);
+  ctx.fillStyle = C.sub; ctx.font = '400 34px "Archivo"'; ctx.fillText(ajustar(ctx, entry.author || '', W - P - tx), tx, by + 120);
+  ctx.fillStyle = C.t; ctx.font = '400 30px "Archivo Black"'; ctx.fillText('gaufgang.com/huellas', P, H - 80);
+  return canvas;
+}
+
+async function archivoCita(entry) {
+  const canvas = await dibujarCita(entry);
+  const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.93));
+  if (!blob) throw new Error('No se pudo crear la imagen');
+  return new File([blob], nombreImagen(entry), { type: 'image/jpeg' });
+}
+
+async function bajarJpg() {
+  const entry = getCurrentQuote();
+  if (!entry) return;
+  try {
+    const file = await archivoCita(entry);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    showToast('Imagen descargada');
+  } catch {
+    showToast('No se pudo bajar la imagen');
+  }
+}
+
 // --- Compartir ---
 async function handleShare() {
   const entry = getCurrentQuote();
   if (!entry) return;
-
-  const shareText = `"${entry.quote}" — ${entry.author}, ${entry.title}`;
-
-  // Intentar captura de pantalla
+  const text = `"${entry.quote}" — ${entry.author}, ${entry.title}\n${linkDe(entry)}`;
   try {
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    canvas.width = window.innerWidth * 2;
-    canvas.height = window.innerHeight * 2;
-
-    // Imagen vertical estilo Manifiesto (claro u oscuro)
-    canvas.width = 1080; canvas.height = 1920;
-    const W = canvas.width, H = canvas.height, P = 110;
-    const dark = config.get('theme') === 'dark';
-    const C = { bg: dark ? '#1A1A1A' : '#F5F2EC', fg: dark ? '#F5F2EC' : '#1A1A1A', sub: dark ? '#b9b3a8' : '#5f5a52', t: '#27D3CC' };
-    await document.fonts?.ready;
-    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
-    let coverImg = null;
-    if (entry.cover) {
-      try {
-        coverImg = new Image(); coverImg.crossOrigin = 'anonymous'; coverImg.src = entry.cover;
-        await new Promise((res, rej) => { coverImg.onload = res; coverImg.onerror = rej; setTimeout(rej, 3000); });
-      } catch { coverImg = null; }
+    const shareData = { title: 'Huellas', text, files: [await archivoCita(entry)] };
+    if (navigator.share && navigator.canShare?.(shareData)) {
+      await navigator.share(shareData);
+      return;
     }
-    if (dark && coverImg && config.get('showCover')) {
-      ctx.save(); ctx.globalAlpha = 0.3; ctx.filter = 'blur(60px)';
-      ctx.drawImage(coverImg, -W * 0.15, -H * 0.1, W * 1.3, H * 1.2); ctx.restore();
-    }
-    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = C.t; ctx.font = '400 260px "Archivo Black"'; ctx.fillText('“', P - 14, 470);
-    const len = entry.quote.length;
-    const fs = len > 300 ? 50 : len > 160 ? 62 : 80;
-    ctx.fillStyle = C.fg; ctx.font = `400 ${fs}px "Archivo Black"`;
-    const lines = wrapText(ctx, entry.quote, W - P * 2);
-    const lh = fs * 1.14;
-    lines.forEach((ln, i) => ctx.fillText(ln, P, 560 + i * lh));
-    const by = H - 330;
-    if (coverImg) { ctx.drawImage(coverImg, P, by, 120, 180); }
-    const tx = coverImg ? P + 150 : P;
-    ctx.fillStyle = C.fg; ctx.font = '600 40px "Archivo"'; ctx.fillText(entry.title, tx, by + 70);
-    ctx.fillStyle = C.sub; ctx.font = '400 34px "Archivo"'; ctx.fillText(entry.author || '', tx, by + 120);
-    ctx.fillStyle = C.t; ctx.font = '400 30px "Archivo Black"'; ctx.fillText('gaufgang.com/huellas', P, H - 80);
-
-    canvas.toBlob(async (blob) => {
-      if (blob && navigator.share && navigator.canShare) {
-        const file = new File([blob], 'huellas.png', { type: 'image/png' });
-        const shareData = { title: 'Huellas', text: shareText, files: [file] };
-        if (navigator.canShare(shareData)) {
-          try {
-            await navigator.share(shareData);
-            return;
-          } catch (err) {
-            if (err.name === 'AbortError') return;
-          }
-        }
-      }
-      // Fallback
-      fallbackShare(shareText);
-    }, 'image/png');
-  } catch {
-    fallbackShare(shareText);
+  } catch (err) {
+    if (err?.name === 'AbortError') return;
   }
+  fallbackShare(text);
 }
 
 function fallbackShare(text) {
-  if (navigator.share) {
-    navigator.share({ title: 'Huellas', text }).catch(() => {});
-  } else {
-    navigator.clipboard.writeText(text).then(() => {
-      showToast('Copiado al portapapeles');
-    }).catch(() => {
-      showToast('No se pudo compartir');
-    });
-  }
+  if (navigator.share) navigator.share({ title: 'Huellas', text }).catch(() => {});
+  else copiar(text, 'Cita y link copiados');
+}
+
+/** Recorta con … lo que no entra en el ancho */
+function ajustar(ctx, texto, ancho) {
+  if (ctx.measureText(texto).width <= ancho) return texto;
+  let t = texto;
+  while (t && ctx.measureText(t + '…').width > ancho) t = t.slice(0, -1);
+  return t.trimEnd() + '…';
 }
 
 function wrapText(ctx, text, maxWidth) {
@@ -537,6 +589,11 @@ function setupKeyboard() {
 // --- Compartir ---
 function setupShare() {
   el.shareBtn.addEventListener('click', handleShare);
+  el.jpgBtn.addEventListener('click', bajarJpg);
+  el.linkBtn.addEventListener('click', () => {
+    const entry = getCurrentQuote();
+    if (entry) copiar(linkDe(entry), 'Link copiado');
+  });
 }
 
 // --- Iniciar ---

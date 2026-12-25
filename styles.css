@@ -597,3 +597,11 @@ body.theme-dark .theme-btn__moon { display: none; }
 .settings-btn { width: 44px; height: 44px; }
 .footer__title { margin-right: .5rem; }
 .footer__subtitle { margin-right: auto; }
+
+/* Acciones de la cita en pantallas chicas: en su propia línea */
+@media (max-width: 600px) {
+  .footer { flex-wrap: wrap; row-gap: .7rem; }
+  .footer__actions { width: 100%; justify-content: flex-start; flex-wrap: wrap; gap: .5rem; }
+  .footer__btn { min-height: 40px; }
+  .footer__link { order: 1; }
+}

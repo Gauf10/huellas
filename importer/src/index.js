@@ -8,6 +8,7 @@ import { MarkdownImporter } from './importers/markdown-importer.js';
 import { EcosImporter } from './importers/ecos-importer.js';
 import { promises as fsp } from 'node:fs';
 import { IndexUpdater } from './index-updater.js';
+import { generarPaginas } from './paginas.js';
 import { CoverService } from './services/cover-service.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -65,6 +66,8 @@ async function main() {
       console.error(`✗ Error procesando ${filePath}:`, err.message);
     }
   }
+
+  console.log(`✓ ${await generarPaginas(config.huellasDir)} páginas de citas`);
 }
 
 main().catch(console.error);
